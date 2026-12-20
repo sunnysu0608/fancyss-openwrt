@@ -86,8 +86,8 @@ SZ=0
 [ "$SZ" -gt 1000000 ] || die "下载文件异常（${SZ} 字节），可能是 404 或下载不完整。"
 
 # ---- 5. 安装 ----
-# -f/--force: 覆盖已安装旧包的同名文件（升级必须）。
-#   注意：不用 --overwrite，ImmortalWRT/OpenWrt 的 apk 2.x 不支持该选项。
+# --force-overwrite: 允许覆盖已安装旧包的同名文件（apk 2.x / 3.x 都支持；
+#   注意不要写 --overwrite，apk 3.x 没有这个选项名）。
 info "文件校验通过（$(du -h "$TMP" | cut -f1)），开始安装/升级..."
 # 升级前备份配置（dbus.conf 存订阅/节点），装完恢复，避免被包内空文件冲掉
 DBUS_STORE="/opt/fancyss/etc/dbus.conf"
@@ -96,7 +96,7 @@ if [ -s "$DBUS_STORE" ]; then
   DBUS_BAK="/tmp/fancyss-dbus-backup.$$.conf"
   cp "$DBUS_STORE" "$DBUS_BAK" 2>/dev/null || DBUS_BAK=""
 fi
-apk add -f --allow-untrusted "$TMP" || die "apk 安装失败。"
+apk add --allow-untrusted --force-overwrite "$TMP" || die "apk 安装失败。"
 rm -f "$TMP"
 if [ -n "$DBUS_BAK" ] && [ -f "$DBUS_BAK" ]; then
   cp "$DBUS_BAK" "$DBUS_STORE" 2>/dev/null || true
@@ -115,12 +115,13 @@ if [ -x /etc/init.d/fancyss ]; then
   /etc/init.d/fancyss start >/dev/null 2>&1 || true
 fi
 
-# ---- 7. 自检网关是否带上传端点 ----
+# ---- 7. 自检网关是否带上传端点 + 日志直读 ----
 if [ -x /opt/fancyss/bin/fancyss-web ]; then
-  if strings /opt/fancyss/bin/fancyss-web 2>/dev/null | grep -q '/_upload'; then
-    info "网关自检通过：当前为支持文件上传的新版本。"
+  if strings /opt/fancyss/bin/fancyss-web 2>/dev/null | grep -q '/_upload' &&
+     strings /opt/fancyss/bin/fancyss-web 2>/dev/null | grep -q 'FSS-DATA'; then
+    info "网关自检通过：当前为支持文件上传与导入日志直读的新版本。"
   else
-    warn "网关自检提示：未检测到 /_upload 端点，若上传仍失败请重启设备后再试。"
+    warn "网关自检提示：网关二进制疑似旧版，若上传/导入日志仍异常请重启设备后再试。"
   fi
 fi
 
