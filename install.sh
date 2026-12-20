@@ -86,10 +86,22 @@ SZ=0
 [ "$SZ" -gt 1000000 ] || die "下载文件异常（${SZ} 字节），可能是 404 或下载不完整。"
 
 # ---- 5. 安装 ----
-# --overwrite: 覆盖已安装旧包的同名文件（升级必须，否则 apk 会拒绝覆盖而失败）
+# -f/--force: 覆盖已安装旧包的同名文件（升级必须）。
+#   注意：不用 --overwrite，ImmortalWRT/OpenWrt 的 apk 2.x 不支持该选项。
 info "文件校验通过（$(du -h "$TMP" | cut -f1)），开始安装/升级..."
-apk add --allow-untrusted --overwrite "$TMP" || die "apk 安装失败。"
+# 升级前备份配置（dbus.conf 存订阅/节点），装完恢复，避免被包内空文件冲掉
+DBUS_STORE="/opt/fancyss/etc/dbus.conf"
+DBUS_BAK=""
+if [ -s "$DBUS_STORE" ]; then
+  DBUS_BAK="/tmp/fancyss-dbus-backup.$$.conf"
+  cp "$DBUS_STORE" "$DBUS_BAK" 2>/dev/null || DBUS_BAK=""
+fi
+apk add -f --allow-untrusted "$TMP" || die "apk 安装失败。"
 rm -f "$TMP"
+if [ -n "$DBUS_BAK" ] && [ -f "$DBUS_BAK" ]; then
+  cp "$DBUS_BAK" "$DBUS_STORE" 2>/dev/null || true
+  rm -f "$DBUS_BAK"
+fi
 
 # ---- 6. 启动服务 ----
 # 关键点：常驻网关是 procd 实例，覆盖安装不会自动重启旧进程。
