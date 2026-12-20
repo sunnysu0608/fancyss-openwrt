@@ -124,6 +124,20 @@ if [ -x /opt/fancyss/bin/fancyss-web ]; then
   else
     warn "网关自检提示：网关二进制疑似旧版，若上传/导入仍异常请重启设备后再试。"
   fi
+  # 功能自检：RPC 返回的 id 必须与请求一致（旧版会把数字 id 变成科学计数法）
+  CURL_BIN=""
+  if command -v curl >/dev/null 2>&1; then CURL_BIN=curl
+  elif [ -x /opt/fancyss/bin/curl-fancyss ]; then CURL_BIN=/opt/fancyss/bin/curl-fancyss
+  fi
+  if [ -n "$CURL_BIN" ]; then
+    RESP=$("$CURL_BIN" -s --noproxy '*' --max-time 5 -X POST http://127.0.0.1:3030/_api/ \
+      -H 'Content-Type: application/json' \
+      -d '{"id":12345678,"method":"dummy_script.sh","params":[],"fields":{}}' 2>/dev/null)
+    case "$RESP" in
+      *'"result":"12345678"'*) info "RPC 自检通过：导入任务可正常触发。" ;;
+      *) warn "RPC 自检异常（返回：${RESP:-空}）。请确认 3030 端口服务已启动，必要时重启设备。" ;;
+    esac
+  fi
 fi
 
 LANIP="$(uci -q get network.lan.ipaddr 2>/dev/null || echo '192.168.1.1')"
