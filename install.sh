@@ -115,13 +115,14 @@ if [ -x /etc/init.d/fancyss ]; then
   /etc/init.d/fancyss start >/dev/null 2>&1 || true
 fi
 
-# ---- 7. 自检网关是否带上传端点 + 日志直读 ----
+# ---- 7. 自检网关是否带上传端点 + 日志直读 + skipd 服务 ----
 if [ -x /opt/fancyss/bin/fancyss-web ]; then
   if strings /opt/fancyss/bin/fancyss-web 2>/dev/null | grep -q '/_upload' &&
-     strings /opt/fancyss/bin/fancyss-web 2>/dev/null | grep -q 'FSS-DATA'; then
-    info "网关自检通过：当前为支持文件上传与导入日志直读的新版本。"
+     strings /opt/fancyss/bin/fancyss-web 2>/dev/null | grep -q 'FSS-DATA' &&
+     strings /opt/fancyss/bin/fancyss-web 2>/dev/null | grep -q 'magicv1'; then
+    info "网关自检通过：当前为支持文件上传、导入日志直读与节点库（skipd）的新版本。"
   else
-    warn "网关自检提示：网关二进制疑似旧版，若上传/导入日志仍异常请重启设备后再试。"
+    warn "网关自检提示：网关二进制疑似旧版，若上传/导入仍异常请重启设备后再试。"
   fi
 fi
 
