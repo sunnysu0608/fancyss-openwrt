@@ -86,15 +86,30 @@ SZ=0
 [ "$SZ" -gt 1000000 ] || die "下载文件异常（${SZ} 字节），可能是 404 或下载不完整。"
 
 # ---- 5. 安装 ----
-info "文件校验通过（$(du -h "$TMP" | cut -f1)），开始安装..."
-apk add --allow-untrusted "$TMP" || die "apk 安装失败。"
+# --overwrite: 覆盖已安装旧包的同名文件（升级必须，否则 apk 会拒绝覆盖而失败）
+info "文件校验通过（$(du -h "$TMP" | cut -f1)），开始安装/升级..."
+apk add --allow-untrusted --overwrite "$TMP" || die "apk 安装失败。"
 rm -f "$TMP"
 
 # ---- 6. 启动服务 ----
-info "设置开机自启并启动服务..."
+# 关键点：常驻网关是 procd 实例，覆盖安装不会自动重启旧进程。
+# 必须先 stop + 杀掉旧网关二进制，再 start，确保新版本（含 /_upload）真正生效。
+info "设置开机自启并强制重启服务（确保新版网关生效）..."
 if [ -x /etc/init.d/fancyss ]; then
   /etc/init.d/fancyss enable >/dev/null 2>&1 || true
-  /etc/init.d/fancyss restart >/dev/null 2>&1 || /etc/init.d/fancyss start >/dev/null 2>&1 || true
+  /etc/init.d/fancyss stop >/dev/null 2>&1 || true
+  killall -q fancyss-web 2>/dev/null || pkill -x fancyss-web 2>/dev/null || true
+  sleep 2
+  /etc/init.d/fancyss start >/dev/null 2>&1 || true
+fi
+
+# ---- 7. 自检网关是否带上传端点 ----
+if [ -x /opt/fancyss/bin/fancyss-web ]; then
+  if strings /opt/fancyss/bin/fancyss-web 2>/dev/null | grep -q '/_upload'; then
+    info "网关自检通过：当前为支持文件上传的新版本。"
+  else
+    warn "网关自检提示：未检测到 /_upload 端点，若上传仍失败请重启设备后再试。"
+  fi
 fi
 
 LANIP="$(uci -q get network.lan.ipaddr 2>/dev/null || echo '192.168.1.1')"
